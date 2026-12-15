@@ -2,11 +2,12 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useComposers } from "@getpaseo/plugin/client";
 import * as ui from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   type FrameTheme,
   LIBRARY_ORIGIN,
   composeFrameHtml,
+  isBenignFrameError,
   isDarkColor,
 } from "../shared/frame-document";
 import { MAX_HEIGHT, MIN_HEIGHT, readPromptMessage } from "../shared/show-html";
@@ -26,6 +27,8 @@ export interface CardStyles {
   title: object;
   note: object;
   error: object;
+  errorRow: object;
+  redraw: object;
 }
 
 export function useCardStyles(theme: PluginTheme): CardStyles {
@@ -46,7 +49,15 @@ export function useCardStyles(theme: PluginTheme): CardStyles {
         borderBottomColor: theme.colors.border,
       },
       note: { padding: 12, color: theme.colors.foregroundMuted },
-      error: { paddingHorizontal: 12, paddingVertical: 6, color: theme.colors.statusDanger },
+      error: { flex: 1, color: theme.colors.statusDanger },
+      errorRow: {
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+      },
+      redraw: { color: theme.colors.accent, fontWeight: "600" as const },
     }),
     [theme],
   );
@@ -93,6 +104,8 @@ export function FrameCard({ agentId, theme, html, title, height }: FrameCardProp
   const styles = useCardStyles(theme);
   const composers = useComposers({ agentId });
   const [error, setError] = useState<string | null>(null);
+  /** Bumped by Redraw: a new frame loads the page again, for example after a library failed to load. */
+  const [generation, setGeneration] = useState(0);
   const lastPrompt = useRef<{ text: string; at: number } | null>(null);
 
   const frameTheme = useMemo<FrameTheme>(
@@ -130,13 +143,21 @@ export function FrameCard({ agentId, theme, html, title, height }: FrameCardProp
   );
 
   const onError = useCallback((event: ui.HtmlFrameErrorEvent) => {
-    if (event.type === "script" || event.type === "load") setError(event.message);
+    if (event.type !== "script" && event.type !== "load") return;
+    if (isBenignFrameError(event.message)) return;
+    setError(event.message);
+  }, []);
+
+  const redraw = useCallback(() => {
+    setError(null);
+    setGeneration((value) => value + 1);
   }, []);
 
   return (
     <Card theme={theme} title={title}>
       {HtmlFrame ? (
         <HtmlFrame
+          key={generation}
           html={document}
           csp={CSP}
           autoHeight={AUTO_HEIGHT}
@@ -147,9 +168,14 @@ export function FrameCard({ agentId, theme, html, title, height }: FrameCardProp
         <CardNote theme={theme}>Update Paseo to 0.20 or later to see this view.</CardNote>
       )}
       {error ? (
-        <Text style={styles.error} numberOfLines={3}>
-          {error}
-        </Text>
+        <View style={styles.errorRow}>
+          <Text style={styles.error} numberOfLines={3}>
+            {error}
+          </Text>
+          <Pressable onPress={redraw} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.redraw}>Redraw</Text>
+          </Pressable>
+        </View>
       ) : null}
     </Card>
   );

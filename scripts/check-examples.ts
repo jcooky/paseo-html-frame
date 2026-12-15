@@ -59,24 +59,55 @@ function previewPolicy(resources: readonly string[]): string {
   ].join("; ");
 }
 
+/**
+ * Stands in for the parts of Paseo's frame bootstrap that matter here: it reports window errors to
+ * the host, as Paseo does (including the ResizeObserver loop notices Chromium never logs to the
+ * console), and observes the root and body for auto height, as Paseo does.
+ */
+const HOST_BOOTSTRAP = `<script>(function () {
+  addEventListener("error", function (e) { parent.postMessage({ frameError: e.message || "Script error" }, "*"); });
+  if (typeof ResizeObserver !== "function") return;
+  var observer = new ResizeObserver(function () {});
+  observer.observe(document.documentElement);
+  document.addEventListener("DOMContentLoaded", function () { observer.observe(document.body); });
+})();</script>`;
+
 function frameDocument(page: string, theme: FrameTheme, layout: FrameLayout = {}): string {
   return (
     "<!doctype html>" +
     `<meta http-equiv="Content-Security-Policy" content="${previewPolicy([LIBRARY_ORIGIN])}">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     "<style>html{-webkit-text-size-adjust:100%}</style>" +
+    HOST_BOOTSTRAP +
     composeFrameHtml(page, theme, layout)
   );
 }
 
+/** Errors the frame reported to the host, as the card would see them through HtmlFrame's onError. */
+async function frameErrors(page: Page): Promise<string[]> {
+  const messages = (await page.evaluate("window.__messages")) as unknown[];
+  return messages
+    .map((m) => (typeof m === "object" && m !== null ? (m as { frameError?: unknown }).frameError : undefined))
+    .filter((m): m is string => typeof m === "string")
+    .map((m) => `frame error: ${m}`);
+}
+
+/**
+ * Builds the frame the way HtmlFrame does on web and desktop: React sets `srcdoc` before it inserts
+ * the iframe. Chromium then runs the page, through its load event, before the frame has a size:
+ * nothing is laid out and every width reads 0. The width arrives a moment later with a resize.
+ */
 function hostDocument(srcdoc: string, background: string, width = 720): string {
   return `<!doctype html><body style="margin:0;background:${background}">
-<iframe id="f" sandbox="allow-scripts" style="display:block;width:${width}px;height:540px;border:0"></iframe>
 <script>
   window.__messages = [];
-  const frame = document.getElementById("f");
-  addEventListener("message", (e) => { if (e.source === frame.contentWindow) window.__messages.push(e.data); });
+  const frame = document.createElement("iframe");
+  frame.id = "f";
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.style.cssText = "display:block;width:${width}px;height:540px;border:0";
   frame.srcdoc = ${JSON.stringify(srcdoc).replace(/</g, "\\u003c")};
+  addEventListener("message", (e) => { if (e.source === frame.contentWindow) window.__messages.push(e.data); });
+  document.body.appendChild(frame);
 </script></body>`;
 }
 
@@ -135,6 +166,7 @@ async function checkExample(page: Page, name: string, html: string, themeName: s
     );
     if (!prompt) problems.push("click did not post a prompt message");
   }
+  problems.push(...(await frameErrors(page)));
   const shot = path.join(OUT, `${name}-${themeName}.png`);
   await page.locator("#f").screenshot({ path: shot });
   console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${name} (${themeName}) -> ${shot}`);
@@ -177,6 +209,128 @@ async function checkFit(page: Page, maxDrawingHeight: number | undefined): Promi
   return { name, problems };
 }
 
+/** Sizes a canvas from the page width once, as it starts. */
+const MEASURE_ONCE = `<canvas id="c" style="width:100%;height:60px;display:block"></canvas><p id="s">pending</p>
+<script>
+  const c = document.getElementById("c");
+  const w = c.clientWidth;
+  c.width = w; c.height = 60;
+  c.getContext("2d").createImageData(w, 60);
+  document.getElementById("s").textContent = "drawn at " + w;
+</script>`;
+
+/** Sizes the same canvas from a ResizeObserver, the pattern the guide asks for. */
+const MEASURE_ON_RESIZE = `<canvas id="c" style="width:100%;height:60px;display:block"></canvas><p id="s">pending</p>
+<script>
+  const c = document.getElementById("c");
+  new ResizeObserver(() => {
+    const w = c.clientWidth;
+    if (w === 0) return;
+    c.width = w; c.height = 60;
+    c.getContext("2d").createImageData(w, 60);
+    document.getElementById("s").textContent = "drawn at " + w;
+  }).observe(c);
+</script>`;
+
+/** The frame as Paseo builds it, without this plugin's loader in front of the page. */
+function bareFrameDocument(page: string): string {
+  return (
+    "<!doctype html>" +
+    `<meta http-equiv="Content-Security-Policy" content="${previewPolicy([LIBRARY_ORIGIN])}">` +
+    page
+  );
+}
+
+/**
+ * Without the loader, a page that measures once as it starts reads 0, which shows this check builds
+ * the frame the way the app does. With it, the page draws at the frame's width. A page that sizes
+ * from a ResizeObserver also follows the chat when it narrows.
+ */
+async function checkMeasure(page: Page, pattern: "once without loader" | "once" | "on resize"): Promise<Result> {
+  const name = `measure ${pattern}`;
+  const source = pattern === "on resize" ? MEASURE_ON_RESIZE : MEASURE_ONCE;
+  const doc = pattern === "once without loader" ? bareFrameDocument(source) : frameDocument(source, THEMES.dark!);
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && pattern !== "once without loader") problems.push(`console: ${message.text()}`);
+  });
+  await page.setContent(hostDocument(doc, "#000", 720));
+  const frame = await frameOf(page);
+  await page.waitForTimeout(1500);
+  const read = async () => String(await frame.evaluate('document.getElementById("s")?.textContent ?? "(no page)"'));
+  const status = await read();
+  if (pattern === "once without loader") {
+    if (status !== "pending") problems.push(`expected the bare page to read width 0, but it says "${status}"`);
+    console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${name}: reads 0 as it starts (${status})`);
+    return { name, problems };
+  }
+  if (status !== "drawn at 720") problems.push(`page says "${status}", expected "drawn at 720"`);
+  problems.push(...(await frameErrors(page)));
+  if (pattern === "once") {
+    console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${name}: ${status}`);
+    return { name, problems };
+  }
+  await page.evaluate('document.getElementById("f").style.width = "480px"');
+  await page.waitForTimeout(800);
+  const narrowed = await read();
+  if (narrowed !== "drawn at 480") problems.push(`after the chat narrowed to 480px the page says "${narrowed}"`);
+  console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${name}: ${status}, then ${narrowed}`);
+  return { name, problems };
+}
+
+/** Ways a page starts its work, all expected to run once the loader inserts the page. */
+function lifecyclePage(onload: "body attribute" | "window property"): string {
+  return `<html lang="ko"><head><style>#s{color:var(--paseo-fg)}</style></head>
+<body class="pg"${onload === "body attribute" ? ' onload="mark(\'onload\')"' : ""}>
+<p id="s"></p><canvas id="c" style="width:100%;height:10px"></canvas>
+<script id="vs" type="x-shader/x-vertex">void main() {}</script>
+<script>
+  window.seen = [];
+  function mark(what) { seen.push(what); document.getElementById("s").textContent = seen.slice().sort().join(","); }
+  mark(document.currentScript && document.currentScript.parentNode === document.body ? "currentScript" : "no currentScript");
+  mark("width " + document.getElementById("c").clientWidth);
+  document.addEventListener("DOMContentLoaded", function () { mark("DOMContentLoaded"); });
+  window.addEventListener("load", function () { mark("load"); });
+</script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js"></script>
+<script>mark(typeof d3 === "object" ? "classic src first" : "classic src late");</script>
+<script type="module">import * as THREE from "three"; mark(THREE.REVISION ? "module" : "module failed");</script>
+<script>mark(document.getElementById("vs").textContent.indexOf("main") > 0 ? "shader text" : "shader text lost");</script>
+${onload === "window property" ? '<script>window.onload = function () { mark("onload"); };</script>' : ""}
+</body></html>`;
+}
+
+const LIFECYCLE_EXPECTED = [
+  "DOMContentLoaded",
+  "classic src first",
+  "currentScript",
+  "load",
+  "module",
+  "onload",
+  "shader text",
+  "width 720",
+].join(",");
+
+async function checkLifecycle(page: Page, onload: "body attribute" | "window property"): Promise<Result> {
+  const name = `page start-up (onload as ${onload})`;
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console: ${message.text()}`);
+  });
+  await page.setContent(hostDocument(frameDocument(lifecyclePage(onload), THEMES.dark!), "#000", 720));
+  const frame = await frameOf(page);
+  await page.waitForTimeout(4000);
+  const state = (await frame.evaluate(
+    '({ seen: document.getElementById("s")?.textContent ?? "(no page)", lang: document.documentElement.lang, platform: document.documentElement.dataset.paseoPlatform ?? "", body: document.body.className, data: !!document.getElementById("paseo-html-frame-page") })',
+  )) as { seen: string; lang: string; platform: string; body: string; data: boolean };
+  if (state.seen !== LIFECYCLE_EXPECTED) problems.push(`saw "${state.seen}", expected "${LIFECYCLE_EXPECTED}"`);
+  if (state.lang !== "ko" || state.body !== "pg") problems.push(`html lang "${state.lang}", body class "${state.body}"`);
+  if (state.data) problems.push("the page data element is still in the document");
+  problems.push(...(await frameErrors(page)));
+  console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${name}: ${state.seen}`);
+  return { name, problems };
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const browser = await chromium.launch({
@@ -195,6 +349,11 @@ async function main() {
   const results: Result[] = [await withPage(checkSandbox)];
   results.push(await withPage((page) => checkFit(page, undefined)));
   results.push(await withPage((page) => checkFit(page, 160)));
+  results.push(await withPage((page) => checkMeasure(page, "once without loader")));
+  results.push(await withPage((page) => checkMeasure(page, "once")));
+  results.push(await withPage((page) => checkMeasure(page, "on resize")));
+  results.push(await withPage((page) => checkLifecycle(page, "body attribute")));
+  results.push(await withPage((page) => checkLifecycle(page, "window property")));
   const dir = path.join(ROOT, "examples");
   for (const file of (await readdir(dir)).filter((f) => f.endsWith(".html")).sort()) {
     const html = await readFile(path.join(dir, file), "utf8");

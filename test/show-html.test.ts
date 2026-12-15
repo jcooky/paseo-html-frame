@@ -99,6 +99,7 @@ describe("guides", () => {
     for (const guide of [TOOL_GUIDE, FENCE_GUIDE, WIDGET_GUIDE, codexGuide("/w"), showHtmlTool.description, showWidgetTool.description]) {
       expect(guide).toContain("three/addons/");
       expect(guide).toContain("never scrolls inside the chat");
+      expect(guide).toContain("The chat can change width at any time");
     }
   });
 
