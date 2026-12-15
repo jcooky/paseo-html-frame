@@ -1,0 +1,12 @@
+{
+  "id": "paseo-html-frame",
+  "name": "HTML Frame",
+  "description": "Agents show interactive HTML, SVG and three.js views inline in the chat",
+  "media": [
+    "assets/heat-contour.png",
+    "assets/plate-3d.png"
+  ],
+  "requirements": {
+    "paseo": ">=0.21.1"
+  }
+}

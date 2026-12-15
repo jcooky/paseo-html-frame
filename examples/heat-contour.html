@@ -1,0 +1,81 @@
+<div style="padding:12px 14px 6px">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline">
+    <strong>Steady heat conduction in a plate (Laplace, ∇²T = 0)</strong>
+    <span id="probe" style="color:var(--paseo-muted)">Click the plate to ask about a point</span>
+  </div>
+  <svg id="plot" role="img" aria-label="Temperature contour" style="display:block;width:100%;height:auto"></svg>
+</div>
+<script type="module">
+  import * as d3 from "d3";
+
+  // Plate 2 m x 1 m. Top edge T = 100 sin(pi x / a) degC, other edges 0. Solved by SOR on the grid.
+  const a = 2, b = 1, nx = 81, ny = 41;
+  const T = new Float64Array(nx * ny);
+  for (let i = 0; i < nx; i++) T[(ny - 1) * nx + i] = 100 * Math.sin((Math.PI * i) / (nx - 1));
+  for (let iter = 0; iter < 1500; iter++) {
+    for (let j = 1; j < ny - 1; j++) {
+      for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i;
+        T[k] += 1.9 * (0.25 * (T[k - 1] + T[k + 1] + T[k - nx] + T[k + nx]) - T[k]);
+      }
+    }
+  }
+  // d3.contours wants row 0 at the top.
+  const values = new Float64Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) values[(ny - 1 - j) * nx + i] = T[j * nx + i];
+
+  const W = 680, H = 380, m = { l: 48, r: 86, t: 12, b: 40 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const color = d3.scaleSequential(d3.interpolateTurbo).domain([0, 100]);
+  const svg = d3.select("#plot").attr("viewBox", `0 0 ${W} ${H}`);
+
+  const bands = d3.contours().size([nx, ny]).thresholds(d3.range(0, 101, 5))(values);
+  // Contour coordinates put grid node i at i + 0.5. Scale x and y separately onto the plot area.
+  const toScreen = d3.geoTransform({
+    point(cx, cy) {
+      this.stream.point(m.l + ((cx - 0.5) / (nx - 1)) * pw, m.t + ((cy - 0.5) / (ny - 1)) * ph);
+    },
+  });
+  const plate = svg.append("g").attr("clip-path", "url(#clip)");
+  svg.append("clipPath").attr("id", "clip").append("rect").attr("x", m.l).attr("y", m.t).attr("width", pw).attr("height", ph);
+  plate.selectAll("path").data(bands).join("path")
+    .attr("d", d3.geoPath(toScreen))
+    .attr("fill", (d) => color(d.value))
+    .attr("stroke", "rgba(0,0,0,0.25)")
+    .attr("stroke-width", 0.6);
+
+  const x = d3.scaleLinear([0, a], [m.l, m.l + pw]);
+  const y = d3.scaleLinear([0, b], [m.t + ph, m.t]);
+  const axis = (g) => g.attr("color", "var(--paseo-muted)").style("font-size", "11px");
+  svg.append("g").attr("transform", `translate(0,${m.t + ph})`).call(d3.axisBottom(x).ticks(8)).call(axis);
+  svg.append("g").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4)).call(axis);
+  svg.append("text").attr("x", m.l + pw / 2).attr("y", H - 6).attr("text-anchor", "middle")
+    .attr("fill", "var(--paseo-muted)").style("font-size", "12px").text("x (m)");
+  svg.append("text").attr("transform", `translate(14,${m.t + ph / 2}) rotate(-90)`).attr("text-anchor", "middle")
+    .attr("fill", "var(--paseo-muted)").style("font-size", "12px").text("y (m)");
+
+  // Color bar.
+  const lx = W - m.r + 22, lw = 14;
+  const grad = svg.append("defs").append("linearGradient").attr("id", "bar").attr("x1", 0).attr("x2", 0).attr("y1", 1).attr("y2", 0);
+  d3.range(0, 1.0001, 0.1).forEach((t) => grad.append("stop").attr("offset", t).attr("stop-color", color(t * 100)));
+  svg.append("rect").attr("x", lx).attr("y", m.t).attr("width", lw).attr("height", ph).attr("fill", "url(#bar)");
+  const ly = d3.scaleLinear([0, 100], [m.t + ph, m.t]);
+  svg.append("g").attr("transform", `translate(${lx + lw},0)`).call(d3.axisRight(ly).ticks(5)).call(axis);
+  svg.append("text").attr("x", lx - 2).attr("y", m.t + ph + 28).attr("fill", "var(--paseo-muted)").style("font-size", "11px").text("T (°C)");
+
+  // Click to probe a point and hand a follow-up question to the user's composer.
+  const marker = svg.append("circle").attr("r", 5).attr("fill", "none").attr("stroke", "var(--paseo-fg)").attr("stroke-width", 2).style("display", "none");
+  svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", pw).attr("height", ph).attr("fill", "transparent")
+    .style("cursor", "crosshair")
+    .on("click", (event) => {
+      const [px, py] = d3.pointer(event);
+      const xv = x.invert(px), yv = y.invert(py);
+      const i = Math.round((xv / a) * (nx - 1)), j = Math.round((yv / b) * (ny - 1));
+      const t = T[j * nx + i];
+      marker.attr("cx", px).attr("cy", py).style("display", null);
+      document.getElementById("probe").textContent = `x=${xv.toFixed(2)} m, y=${yv.toFixed(2)} m, T=${t.toFixed(1)} °C`;
+      window.paseo?.send(`(x=${xv.toFixed(2)} m, y=${yv.toFixed(2)} m)에서 T=${t.toFixed(1)} °C입니다. 이 지점의 열유속 방향과 크기를 설명해 주세요.`);
+    });
+
+  document.documentElement.dataset.ready = "1";
+</script>

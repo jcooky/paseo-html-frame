@@ -1,0 +1,4 @@
+node_modules/
+*.log
+# Views agents wrote while testing in this folder
+/*.html

@@ -1,0 +1,156 @@
+import type { PluginTheme } from "@getpaseo/plugin";
+import { useComposers } from "@getpaseo/plugin/client";
+import * as ui from "@getpaseo/plugin/client/ui";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import {
+  type FrameTheme,
+  LIBRARY_ORIGIN,
+  composeFrameHtml,
+  isDarkColor,
+} from "../shared/frame-document";
+import { MAX_HEIGHT, MIN_HEIGHT, readPromptMessage } from "../shared/show-html";
+
+/** Undefined on apps older than Paseo 0.20, which do not export HtmlFrame. */
+const HtmlFrame: typeof ui.HtmlFrame | undefined = ui.HtmlFrame;
+
+const CSP = { resourceDomains: [LIBRARY_ORIGIN] } as const;
+/** The frame always fits the page; Paseo then never scrolls it inside the chat below `max`. */
+const AUTO_HEIGHT = { min: MIN_HEIGHT, max: MAX_HEIGHT } as const;
+
+/** Ignore a page that repeats the same prompt faster than a person could click. */
+const PROMPT_REPEAT_MS = 1000;
+
+export interface CardStyles {
+  root: object;
+  title: object;
+  note: object;
+  error: object;
+}
+
+export function useCardStyles(theme: PluginTheme): CardStyles {
+  return useMemo(
+    () => ({
+      root: {
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        borderRadius: 8,
+        overflow: "hidden" as const,
+        backgroundColor: theme.colors.surface0,
+      },
+      title: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        color: theme.colors.foregroundMuted,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.border,
+      },
+      note: { padding: 12, color: theme.colors.foregroundMuted },
+      error: { paddingHorizontal: 12, paddingVertical: 6, color: theme.colors.statusDanger },
+    }),
+    [theme],
+  );
+}
+
+/** A bordered card with an optional title line, for every state of a view. */
+export function Card({
+  theme,
+  title,
+  children,
+}: {
+  theme: PluginTheme;
+  title?: string | undefined;
+  children: ReactNode;
+}) {
+  const styles = useCardStyles(theme);
+  return (
+    <View style={styles.root}>
+      {title ? (
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+export function CardNote({ theme, children }: { theme: PluginTheme; children: ReactNode }) {
+  return <Text style={useCardStyles(theme).note}>{children}</Text>;
+}
+
+export interface FrameCardProps {
+  agentId: string;
+  theme: PluginTheme;
+  html: string;
+  title?: string | undefined;
+  /** Largest drawing height the agent asked for; the frame itself still fits the page. */
+  height?: number | undefined;
+}
+
+/** The live page: theme, import map and bridge added, follow-ups routed to the agent's composer. */
+export function FrameCard({ agentId, theme, html, title, height }: FrameCardProps) {
+  const styles = useCardStyles(theme);
+  const composers = useComposers({ agentId });
+  const [error, setError] = useState<string | null>(null);
+  const lastPrompt = useRef<{ text: string; at: number } | null>(null);
+
+  const frameTheme = useMemo<FrameTheme>(
+    () => ({
+      background: theme.colors.surface0,
+      surface: theme.colors.surface1,
+      foreground: theme.colors.foreground,
+      muted: theme.colors.foregroundMuted,
+      border: theme.colors.border,
+      accent: theme.colors.accent,
+      danger: theme.colors.statusDanger,
+      dark: isDarkColor(theme.colors.surface0),
+    }),
+    [theme],
+  );
+  const document = useMemo(
+    () => composeFrameHtml(html, frameTheme, { maxDrawingHeight: height }),
+    [html, frameTheme, height],
+  );
+
+  const onMessage = useCallback(
+    (message: unknown) => {
+      const text = readPromptMessage(message);
+      if (!text) return;
+      const now = Date.now();
+      const last = lastPrompt.current;
+      if (last && last.text === text && now - last.at < PROMPT_REPEAT_MS) return;
+      lastPrompt.current = { text, at: now };
+      const composer = composers[0];
+      if (!composer) return;
+      composer.insertText(composer.prompt.length > 0 ? `\n${text}` : text);
+      composer.focus().catch(() => {});
+    },
+    [composers],
+  );
+
+  const onError = useCallback((event: ui.HtmlFrameErrorEvent) => {
+    if (event.type === "script" || event.type === "load") setError(event.message);
+  }, []);
+
+  return (
+    <Card theme={theme} title={title}>
+      {HtmlFrame ? (
+        <HtmlFrame
+          html={document}
+          csp={CSP}
+          autoHeight={AUTO_HEIGHT}
+          onMessage={onMessage}
+          onError={onError}
+        />
+      ) : (
+        <CardNote theme={theme}>Update Paseo to 0.20 or later to see this view.</CardNote>
+      )}
+      {error ? (
+        <Text style={styles.error} numberOfLines={3}>
+          {error}
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
