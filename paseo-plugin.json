@@ -3,8 +3,8 @@
   "name": "HTML Frame",
   "description": "Agents show interactive HTML, SVG and three.js views inline in the chat",
   "media": [
-    "assets/heat-contour.png",
-    "assets/plate-3d.png"
+    "assets/chat-contour.png",
+    "assets/chat-3d-plate.png"
   ],
   "requirements": {
     "paseo": ">=0.21.1"

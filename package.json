@@ -1,6 +1,6 @@
 {
   "name": "paseo-html-frame",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Paseo plugin: agents show interactive HTML, SVG and three.js views inline in the chat.",
   "repository": {
