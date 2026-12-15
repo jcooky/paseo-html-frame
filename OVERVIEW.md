@@ -29,6 +29,18 @@ The plugin sends nothing to any service. Agent tool calls and replies stay in Pa
 - Turn the instructions and tool off for one agent with the label `html-frame/enabled: "false"`. Background agents and history views never get them. Replies that already contain views still render.
 - A view grows to fit its page, up to 1400 px, and does not scroll inside the chat. Drawings are kept to the chat's width, and to the `height` the agent gives, scaling down to fit.
 - A page can be at most 1 MB. Agents are told to decimate large fields and compute regular geometry in JavaScript.
-- Replies with a view are drawn by this plugin, including the text around the view. If another plugin also rewrites assistant replies, whichever claims a reply first draws it.
+- Replies with a view are drawn by this plugin, including the text around the view. See below before using it with math-renderer or another plugin that rewrites replies.
 - Requires Paseo 0.20 or later on the app that shows the chat; older apps show a note instead of the view.
 - WebGL inside the frame works on desktop and web. On iOS and Android it depends on the device's WebView.
+
+## Using it with math-renderer
+
+Paseo draws each assistant reply through at most one plugin. This plugin takes only replies that contain an `html-frame` block or a Codex `visualize` reference, and draws the text around the view with Paseo's own Markdown, which renders LaTeX formulas in Paseo 0.20 and later.
+
+math-renderer takes finished replies that contain a formula and does not step aside for these views. With both plugins on:
+
+- A finished reply with both a formula and a view is drawn by math-renderer. The view shows while the reply streams, then turns back into its source, the HTML block or the reference's JSON, when the reply finishes.
+- Replies with a view and no formula, and replies with formulas and no view, are not affected.
+- Views from `show_widget` and `show_html` tool calls are not affected, because they are separate timeline items.
+
+Paseo 0.20 and later render LaTeX formulas without a plugin, so turning math-renderer off in Settings > Plugins avoids the conflict. The same applies to any other plugin that rewrites finished assistant replies.
