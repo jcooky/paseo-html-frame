@@ -27,7 +27,7 @@ The plugin sends nothing to any service. Agent tool calls and replies stay in Pa
 ## Settings and limits
 
 - Turn the instructions and tool off for one agent with the label `html-frame/enabled: "false"`. Background agents and history views never get them. Replies that already contain views still render.
-- A view grows to fit its page, up to 1400 px, and does not scroll inside the chat. Drawings are kept to the chat's width, and to the `height` the agent gives, scaling down to fit.
+- A view grows to fit its page, up to 1400 px, and does not scroll inside the chat. It is at most 1200 px wide, the chat width of Paseo's Wide content setting, so with Full the text spreads out and the view keeps its size. Drawings are kept to the view's width, and to the `height` the agent gives, scaling down to fit.
 - A page starts once its view has a width, so it can be blank for a moment. Its scripts then see the real size. If a page still fails, for example because the CDN did not answer, the error shows under the view with a Redraw button that loads the page again.
 - A page can be at most 1 MB. Agents are told to decimate large fields and compute regular geometry in JavaScript.
 - Replies with a view are drawn by this plugin, including the text around the view. See below before using it with math-renderer or another plugin that rewrites replies.

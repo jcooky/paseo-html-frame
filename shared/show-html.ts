@@ -13,6 +13,13 @@ export const MAX_HTML_BYTES = 1_000_000;
 export const MIN_HEIGHT = 80;
 export const MAX_HEIGHT = 1400;
 
+/**
+ * Widest a view gets: the chat column of Paseo's Wide content width (Default is 820 px). With Full
+ * the text spreads out but the view keeps this width, since pages cap their drawings' height and
+ * would otherwise fill the extra width with empty margins.
+ */
+export const MAX_WIDTH = 1200;
+
 export const showHtmlInputSchema = z.object({
   title: z.string().max(200).optional().describe("Short caption shown above the view."),
   html: z

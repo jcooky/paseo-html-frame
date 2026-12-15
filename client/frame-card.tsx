@@ -10,7 +10,7 @@ import {
   isBenignFrameError,
   isDarkColor,
 } from "../shared/frame-document";
-import { MAX_HEIGHT, MIN_HEIGHT, readPromptMessage } from "../shared/show-html";
+import { MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, readPromptMessage } from "../shared/show-html";
 
 /** Undefined on apps older than Paseo 0.20, which do not export HtmlFrame. */
 const HtmlFrame: typeof ui.HtmlFrame | undefined = ui.HtmlFrame;
@@ -35,6 +35,8 @@ export function useCardStyles(theme: PluginTheme): CardStyles {
   return useMemo(
     () => ({
       root: {
+        width: "100%" as const,
+        maxWidth: MAX_WIDTH,
         borderWidth: 1,
         borderColor: theme.colors.border,
         borderRadius: 8,

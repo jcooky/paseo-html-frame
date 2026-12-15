@@ -1,6 +1,6 @@
 import { CODEX_CLOSE, CODEX_OPEN, CODEX_SEPARATOR, CODEX_VISUALIZE, FENCE_NAME } from "./blocks";
 import { D3_VERSION, THREE_VERSION } from "./frame-document";
-import { MAX_HEIGHT, MAX_HTML_BYTES, SHOW_HTML_TOOL, SHOW_WIDGET_TOOL } from "./show-html";
+import { MAX_HEIGHT, MAX_HTML_BYTES, MAX_WIDTH, SHOW_HTML_TOOL, SHOW_WIDGET_TOOL } from "./show-html";
 
 /**
  * What agents are told. Each provider gets the syntax it already knows: Claude the `show_widget`
@@ -17,7 +17,7 @@ function sandboxRules(send: string): string {
   return `The page runs in a sandbox:
 - No network, storage, cookies, forms, popups, downloads or navigation. Inline all data in the page.
 - ES modules can import "three" (r${THREE_VERSION}), "three/addons/..." (for example "three/addons/controls/OrbitControls.js") and "d3" (${D3_VERSION}) by bare name. Nothing else loads, including scripts from other CDNs.
-- The view grows to fit the page, up to ${MAX_HEIGHT}px, and never scrolls inside the chat, so size the page to fit: give an SVG a viewBox, width="100%" and a max-height (for example style="max-height:420px"), and give a canvas or WebGL container an explicit height (for example 420px). Never use 100vh or fixed widths wider than the chat.
+- The view is at most ${MAX_WIDTH}px wide, narrower on phones. It grows to fit the page, up to ${MAX_HEIGHT}px, and never scrolls inside the chat, so size the page to fit: give an SVG a viewBox, width="100%" and a max-height (for example style="max-height:420px"), and give a canvas or WebGL container an explicit height (for example 420px). Never use 100vh or fixed widths wider than the chat.
 - The chat can change width at any time. Size drawings with a viewBox or CSS percentages, or redraw from a ResizeObserver, rather than measuring elements only once when the page starts.
 - Use the CSS variables --paseo-bg, --paseo-fg, --paseo-muted, --paseo-border and --paseo-accent so the view matches the app theme; window.paseo.theme.dark tells light from dark.
 - ${send}(text) puts a follow-up prompt in the user's message box for them to send, for example when they click a node or region.

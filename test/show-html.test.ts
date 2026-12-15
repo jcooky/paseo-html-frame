@@ -100,6 +100,7 @@ describe("guides", () => {
       expect(guide).toContain("three/addons/");
       expect(guide).toContain("never scrolls inside the chat");
       expect(guide).toContain("The chat can change width at any time");
+      expect(guide).toContain("at most 1200px wide");
     }
   });
 
