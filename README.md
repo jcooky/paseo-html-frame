@@ -2,6 +2,12 @@
 
 A Paseo plugin that shows agent-written HTML, SVG, d3 and three.js views inline in the chat. [OVERVIEW.md](OVERVIEW.md) is the user-facing description (it becomes the registry listing page, so it must not contain install commands). This file is for running and developing the plugin.
 
+| Claude: steady-state temperature with isotherms and a click probe | Codex: first bending mode of a plate, as a 3D surface you can orbit |
+| --- | --- |
+| <img src="assets/chat-contour.png" alt="A Paseo chat showing a contour plot of steady-state temperature in a 2 m by 1 m steel plate, drawn by Claude, with a probe reading 52.5 °C" width="100%"> | <img src="assets/chat-3d-plate.png" alt="A Paseo chat in which Codex answers a prompt with a 3D surface of the first bending mode of a simply supported plate, colored by deflection" width="100%"> |
+
+Both are screenshots of real replies in Paseo's web app.
+
 ## Requirements
 
 - Paseo daemon 0.21.1 or later with plugins enabled (`pluginsEnabled: true` in `<paseo home>/config.json`).
