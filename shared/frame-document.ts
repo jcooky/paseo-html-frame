@@ -63,10 +63,12 @@ export function composeFrameHtml(html: string, theme: FrameTheme, layout: FrameL
 /**
  * Starts the agent's page once the frame has a width.
  *
- * On web and desktop, HtmlFrame sets a new iframe's `srcdoc` before it inserts the iframe, and
- * Chromium then runs the whole document, through its load event, before the frame has a size:
- * nothing is laid out, so every width, `getBBox()` and `clientWidth` reads 0. The width arrives a
- * moment later with a `resize`. A page that measures itself as it starts would throw or draw nothing.
+ * On web and desktop, HtmlFrame is a sandboxed iframe, which Chromium runs in its own process. The
+ * frame's size reaches that process asynchronously, so the page's scripts, through its load event,
+ * can run before it does: nothing is laid out yet, and every width, `getBBox()` and `clientWidth`
+ * reads 0. The width arrives a moment later with a `resize`. In the app this happened on every view
+ * we tried; when the frame was inserted affected only the odds. A page that measures itself as it
+ * starts would throw or draw nothing.
  *
  * So the page travels as data, and the loader parses it and inserts it once the body has a
  * laid-out width (`innerWidth` and the root element report the new size a moment before layout);
