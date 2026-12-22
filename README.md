@@ -55,7 +55,7 @@ Open a new Claude agent in Paseo and send one of these.
 
    > Show examples/plate-3d.html inline.
 
-   Claude calls `show_widget`; the call is replaced by the 3D view.
+   Claude calls `show_widget` with the file's `path`; the call is replaced by the 3D view.
 
 3. A page the agent writes itself:
 
@@ -63,7 +63,7 @@ Open a new Claude agent in Paseo and send one of these.
 
    Click the plot to put a probe question in the composer.
 
-Claude agents get `show_widget` (the shape of Claude's claude.ai visualizer); other providers with plugin tools get `show_html`. Codex agents are instead told to write an HTML file in their working directory and link it with Codex's own `visualize` reference; the plugin draws that file inline if it is an `.html` or `.htm` file of at most 1 MB inside the agent's working directory. To try it, open a Codex agent and ask for the same heat-conduction view.
+Claude agents get `show_widget` (the shape of Claude's claude.ai visualizer); other providers with plugin tools get `show_html`. Both take the page as code (`widget_code` or `html`, at most 60,000 characters) or as the `path` of an HTML file. Codex agents are instead told to write an HTML file in their working directory and link it with Codex's own `visualize` reference; the plugin draws that file inline. Files must be `.html` or `.htm`, at most 32 MB and inside the agent's working directory. To try it, open a Codex agent and ask for the same heat-conduction view.
 
 To keep one agent free of the plugin, give it the label `html-frame/enabled: "false"`.
 

@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readViewFile } from "../server/read-view-file";
-import { MAX_HTML_BYTES } from "../shared/show-html";
+import { PART_BYTES, readViewFile } from "../server/read-view-file";
+import { loadViewFile } from "../shared/load-view-file";
+import { MAX_FILE_BYTES } from "../shared/show-html";
 
 let base: string;
 let root: string;
@@ -14,7 +15,8 @@ beforeAll(async () => {
   await mkdir(path.join(root, "out"), { recursive: true });
   await writeFile(path.join(root, "out", "plot.html"), "<p>plot</p>");
   await writeFile(path.join(root, "notes.txt"), "secret");
-  await writeFile(path.join(root, "big.html"), "x".repeat(MAX_HTML_BYTES + 1));
+  await writeFile(path.join(root, "big.html"), "x");
+  await truncate(path.join(root, "big.html"), MAX_FILE_BYTES + 1);
   await writeFile(path.join(base, "outside.html"), "<p>outside</p>");
   await symlink(path.join(base, "outside.html"), path.join(root, "escape.html"));
   await mkdir(path.join(root, "dir.html"));
@@ -53,6 +55,49 @@ describe("readViewFile", () => {
     expect(await readViewFile(root, "missing.html")).toMatchObject({ ok: false, reason: "not-found" });
     expect(await readViewFile(root, "dir.html")).toMatchObject({ ok: false, reason: "not-found" });
     expect(await readViewFile(root, "big.html")).toMatchObject({ ok: false, reason: "too-large" });
+  });
+});
+
+describe("files read in parts", () => {
+  const load = (file: string) =>
+    loadViewFile(({ path: requested, offset }) => readViewFile(root, requested, offset), "agent", file);
+
+  it("come back whole, with no character cut at a part's end", async () => {
+    // One, two, three and four byte characters, so each part ends inside a different one.
+    for (const [name, lead] of [["a", ""], ["b", "x"], ["c", "xx"], ["d", "xxx"]] as const) {
+      const html = lead + "가é𝛔z".repeat(Math.ceil((PART_BYTES * 2.5) / 10));
+      await writeFile(path.join(root, `parts-${name}.html`), html);
+      const loaded = await load(`parts-${name}.html`);
+      expect(loaded.ok && loaded.html === html).toBe(true);
+    }
+  });
+
+  it("end for bytes that are not UTF-8, and for an empty file", async () => {
+    await writeFile(path.join(root, "latin.html"), Buffer.alloc(PART_BYTES + 10, 0xe9));
+    expect(await load("latin.html")).toMatchObject({ ok: true });
+    await writeFile(path.join(root, "bare.html"), Buffer.alloc(PART_BYTES + 10, 0x80));
+    expect(await load("bare.html")).toMatchObject({ ok: true });
+    await writeFile(path.join(root, "empty.html"), "");
+    expect(await load("empty.html")).toEqual({ ok: true, html: "" });
+  });
+
+  it("are not mixed from two versions", async () => {
+    const file = path.join(root, "changing.html");
+    await writeFile(file, "a".repeat(PART_BYTES + 10));
+    const loaded = await loadViewFile(
+      async ({ path: requested, offset }) => {
+        const part = await readViewFile(root, requested, offset);
+        await writeFile(file, "b".repeat(PART_BYTES + 20));
+        return part;
+      },
+      "agent",
+      "changing.html",
+    );
+    expect(loaded).toMatchObject({ ok: false, message: expect.stringContaining("changed while") });
+  });
+
+  it("report a refusal", async () => {
+    expect(await load("../outside.html")).toMatchObject({ ok: false, message: expect.stringContaining("outside") });
   });
 });
 

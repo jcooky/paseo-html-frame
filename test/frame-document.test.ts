@@ -15,6 +15,7 @@ const theme: FrameTheme = {
   muted: "#a1a1aa",
   border: "#27272a",
   accent: "#3b82f6",
+  accentForeground: "#ffffff",
   danger: "#ef4444",
   dark: true,
 };
@@ -36,6 +37,10 @@ describe("composeFrameHtml", () => {
     expect(doc).toContain("window.paseo=");
     expect(doc.indexOf('type="importmap"')).toBeLessThan(doc.indexOf(PAGE_ELEMENT_ID));
     expect(doc.indexOf("window.paseo=")).toBeLessThan(doc.indexOf("new DOMParser()"));
+  });
+
+  it("colors only the root, so a page that styles `html` keeps its own background", () => {
+    expect(composeFrameHtml("<p>x</p>", theme)).toContain("html,body{margin:0}html{background:var(--paseo-bg)");
   });
 
   it("leaves a page's own import map alone", () => {

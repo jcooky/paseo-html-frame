@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useComposers } from "@getpaseo/plugin/client";
 import * as ui from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import {
   type FrameTheme,
   LIBRARY_ORIGIN,
@@ -10,7 +10,13 @@ import {
   isBenignFrameError,
   isDarkColor,
 } from "../shared/frame-document";
-import { MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, readPromptMessage } from "../shared/show-html";
+import {
+  MAX_ANDROID_LENGTH,
+  MAX_HEIGHT,
+  MAX_WIDTH,
+  MIN_HEIGHT,
+  readPromptMessage,
+} from "../shared/show-html";
 
 /** Undefined on apps older than Paseo 0.20, which do not export HtmlFrame. */
 const HtmlFrame: typeof ui.HtmlFrame | undefined = ui.HtmlFrame;
@@ -118,6 +124,7 @@ export function FrameCard({ agentId, theme, html, title, height }: FrameCardProp
       muted: theme.colors.foregroundMuted,
       border: theme.colors.border,
       accent: theme.colors.accent,
+      accentForeground: theme.colors.accentForeground,
       danger: theme.colors.statusDanger,
       dark: isDarkColor(theme.colors.surface0),
     }),
@@ -154,6 +161,17 @@ export function FrameCard({ agentId, theme, html, title, height }: FrameCardProp
     setError(null);
     setGeneration((value) => value + 1);
   }, []);
+
+  if (Platform.OS === "android" && document.length > MAX_ANDROID_LENGTH) {
+    return (
+      <Card theme={theme} title={title}>
+        <CardNote theme={theme}>
+          This view is {Math.round(document.length / 1_000_000)} MB, more than Android can show. Open the chat on
+          desktop or the web to see it.
+        </CardNote>
+      </Card>
+    );
+  }
 
   return (
     <Card theme={theme} title={title}>

@@ -23,6 +23,8 @@ export interface FrameTheme {
   muted: string;
   border: string;
   accent: string;
+  /** Text and icons on `accent`. */
+  accentForeground: string;
   danger: string;
   dark: boolean;
 }
@@ -113,6 +115,7 @@ const PAGE_LOADER = `(function () {
     var page = new DOMParser().parseFromString(JSON.parse(source.textContent), "text/html");
     source.parentNode.removeChild(source);
     callLateListeners();
+    followTheme(page);
     each(page.querySelectorAll("noscript"), function (node) { node.parentNode.removeChild(node); });
     var scripts = [];
     each(page.querySelectorAll("script"), function (script) {
@@ -200,6 +203,31 @@ const PAGE_LOADER = `(function () {
     }
   }
 
+  // Pages with their own light and dark colors, such as a report a script wrote, follow the app. The
+  // root's data-theme says which to use, unless the page names a theme of its own, and
+  // prefers-color-scheme, which reports the system's setting, gets the app's. A media query cannot
+  // hold a constant, but (grid:0) is true and (grid:1) false on every screen.
+  function followTheme(page) {
+    var dark = window.paseo.theme.dark;
+    var root = page.documentElement;
+    if (/^(light|dark)?$/i.test(root.getAttribute("data-theme") || "")) {
+      root.setAttribute("data-theme", dark ? "dark" : "light");
+    }
+    function answer(query) {
+      return String(query).replace(/\\(\\s*prefers-color-scheme\\s*:\\s*(dark|light)\\s*\\)/gi, function (_, scheme) {
+        return (scheme.toLowerCase() === "dark") === dark ? "(grid:0)" : "(grid:1)";
+      });
+    }
+    each(page.querySelectorAll("style"), function (style) {
+      if (style.textContent.indexOf("prefers-color-scheme") >= 0) style.textContent = answer(style.textContent);
+    });
+    each(page.querySelectorAll("[media]"), function (node) {
+      node.setAttribute("media", answer(node.getAttribute("media")));
+    });
+    var match = window.matchMedia;
+    window.matchMedia = function (query) { return match.call(window, answer(query)); };
+  }
+
   function late(target, type, listener) {
     if (!listener) return;
     setTimeout(function () {
@@ -247,13 +275,15 @@ function themeStyle(theme: FrameTheme, layout: FrameLayout): string {
     ["--paseo-muted", theme.muted],
     ["--paseo-border", theme.border],
     ["--paseo-accent", theme.accent],
+    ["--paseo-accent-fg", theme.accentForeground],
     ["--paseo-danger", theme.danger],
   ]
     .map(([name, value]) => `${name}:${cssValue(value)}`)
     .join(";");
   return (
     `<style>:root{color-scheme:${theme.dark ? "dark" : "light"};${vars}}` +
-    "html,body{margin:0;background:var(--paseo-bg);color:var(--paseo-fg);" +
+    // On the root only: on the body they would cover a page that styles `html` with its own colors.
+    "html,body{margin:0}html{background:var(--paseo-bg);color:var(--paseo-fg);" +
     "font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}" +
     // Top alignment drops the descender gap browsers leave under inline drawings.
     "svg,canvas,img,video{max-width:100%;vertical-align:top}" +

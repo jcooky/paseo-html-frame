@@ -7,8 +7,30 @@ export const SHOW_HTML_TOOL = "show_html";
 export const RENDERER_KIND = "html-frame";
 export const RENDERER_VERSION = 1;
 
-/** Upper bound on one page. HtmlFrame itself has no document limit; this keeps tool inputs sane. */
-export const MAX_HTML_BYTES = 1_000_000;
+/**
+ * Largest HTML file a view may show, 32 MB. HtmlFrame has no document limit; this bounds what the
+ * app loads and holds in memory.
+ */
+export const MAX_FILE_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Longest page a tool call may carry in its input. The daemon cuts the strings of a tool call over
+ * 64 Ki characters before any app sees it, title and result included, so a longer page would arrive
+ * broken. Such pages go through a file.
+ */
+export const MAX_INLINE_LENGTH = 60_000;
+
+/**
+ * Longest page an `html-frame` block is told to carry. The daemon cuts replies over 256 Ki
+ * characters, and the text around the block counts too.
+ */
+export const MAX_BLOCK_LENGTH = 200_000;
+
+/**
+ * Longest document Android's WebView loads. It takes the page as a base64 data URL of at most
+ * 20 MiB and otherwise stays blank without an error (Chromium's `kMaxLengthOfDataURLString`).
+ */
+export const MAX_ANDROID_LENGTH = 15_000_000;
 
 export const MIN_HEIGHT = 80;
 export const MAX_HEIGHT = 1400;
@@ -20,15 +42,26 @@ export const MAX_HEIGHT = 1400;
  */
 export const MAX_WIDTH = 1200;
 
+function pathField(codeField: string) {
+  return z
+    .string()
+    .optional()
+    .describe(
+      `Path of an .html file inside your working directory to show instead of ${codeField}. ` +
+        "Absolute, or relative to that directory.",
+    );
+}
+
 export const showHtmlInputSchema = z.object({
   title: z.string().max(200).optional().describe("Short caption shown above the view."),
   html: z
     .string()
-    .min(1)
+    .optional()
     .describe(
-      "A self-contained HTML document or fragment. Inline CSS, SVG, scripts and data. " +
+      "A self-contained HTML document or fragment, instead of path. Inline CSS, SVG, scripts and data. " +
         'Bare imports "three", "three/addons/..." and "d3" resolve through a provided import map.',
     ),
+  path: pathField("html"),
   height: z
     .number()
     .int()
@@ -53,13 +86,27 @@ export const showWidgetInputSchema = z.object({
   title: z.string().min(1).max(200).describe("Short snake_case identifier, shown as the caption."),
   widget_code: z
     .string()
-    .min(1)
+    .optional()
     .describe(
-      "SVG or HTML to render. Code starting with <svg is an SVG drawing; anything else is an HTML " +
+      "SVG or HTML to render, instead of path. Code starting with <svg is an SVG drawing; anything else is an HTML " +
         "fragment (no DOCTYPE, html, head or body needed). Put <style> first and <script> last.",
     ),
+  path: pathField("widget_code"),
   loading_messages: z.array(z.string().max(120)).max(4).optional(),
 });
+
+export type ViewSource =
+  | { kind: "code"; code: string }
+  | { kind: "path"; path: string }
+  | { kind: "invalid"; problem: "both" | "neither" };
+
+/** A view comes from code or from a file, never both. An empty string counts as not given. */
+export function viewSource(code: string | undefined, path: string | undefined): ViewSource {
+  if (code && path) return { kind: "invalid", problem: "both" };
+  if (code) return { kind: "code", code };
+  if (path) return { kind: "path", path };
+  return { kind: "invalid", problem: "neither" };
+}
 
 /** `temperature_field` reads as "Temperature field". */
 export function captionFromIdentifier(title: string): string {

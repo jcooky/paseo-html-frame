@@ -1,6 +1,7 @@
 import type { PluginTimelineItem } from "@getpaseo/plugin";
 import { z } from "zod";
 import type { Block } from "./blocks";
+import type { ViewCall } from "./recognize";
 import { RENDERER_KIND, RENDERER_VERSION } from "./show-html";
 
 /** Renderer kinds for a reply split by `parseBlocks`. `RENDERER_KIND` renders inline HTML. */
@@ -13,6 +14,9 @@ export const fileDataSchema = z.object({
   path: z.string(),
   title: z.string().optional(),
   wide: z.boolean(),
+  height: z.number().optional(),
+  /** The tool call that shows the file. A later call for the same path reads the file again. */
+  call: z.string().optional(),
 });
 export type FileData = z.output<typeof fileDataSchema>;
 
@@ -47,6 +51,13 @@ export function blocksToItems(blocks: readonly Block[]): PluginTimelineItem[] {
         return item(PENDING_KIND, BLOCK_VERSION, {});
     }
   });
+}
+
+/** The timeline item for a `show_html` or `show_widget` call. */
+export function viewToItem(view: ViewCall): PluginTimelineItem {
+  return view.kind === "html"
+    ? item(RENDERER_KIND, RENDERER_VERSION, view.data)
+    : item(FILE_KIND, BLOCK_VERSION, view.data);
 }
 
 function item(kind: string, version: number, data: PluginTimelineItem["data"]): PluginTimelineItem {

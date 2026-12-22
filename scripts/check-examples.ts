@@ -26,6 +26,7 @@ const THEMES: Record<string, FrameTheme> = {
     muted: "#a1a1aa",
     border: "#2e2e33",
     accent: "#3b82f6",
+    accentForeground: "#ffffff",
     danger: "#ef4444",
     dark: true,
   },
@@ -36,6 +37,7 @@ const THEMES: Record<string, FrameTheme> = {
     muted: "#52525b",
     border: "#e4e4e7",
     accent: "#2563eb",
+    accentForeground: "#ffffff",
     danger: "#dc2626",
     dark: false,
   },
@@ -332,6 +334,30 @@ async function checkLifecycle(page: Page, onload: "body attribute" | "window pro
   return { name, problems };
 }
 
+/** A standalone report with its own light and dark colors, as a script writes one to a file. */
+function reportPage(rootTheme: string): string {
+  return `<!doctype html><html${rootTheme}><head><style>
+:root{--bg:#ffffff}:root[data-theme=dark]{--bg:#121c29}:root[data-theme=corporate]{--bg:#ffeedd}html{background:var(--bg)}
+p{--media:light}@media screen and (prefers-color-scheme: dark){p{--media:dark}}
+</style></head><body><p>report</p><script>
+document.querySelector("p").dataset.script = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+</script></body></html>`;
+}
+
+async function checkTheme(page: Page, themeName: string, rootTheme: string, expected: string): Promise<Result> {
+  const name = `report${rootTheme} in the ${themeName} theme`;
+  await page.setContent(hostDocument(frameDocument(reportPage(rootTheme), THEMES[themeName]!), "#000"));
+  const frame = await frameOf(page);
+  await frame.waitForSelector("p[data-script]");
+  const seen = (await frame.evaluate(
+    "[getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('p')).getPropertyValue('--media'), document.querySelector('p').dataset.script].join(' / ')",
+  )) as string;
+  const wanted = `${expected} / rgba(0, 0, 0, 0) / ${themeName} / ${themeName}`;
+  const problems = seen === wanted ? [] : [`page has ${seen}, expected ${wanted}`];
+  console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${name}: ${seen}`);
+  return { name, problems };
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const browser = await chromium.launch({
@@ -355,6 +381,12 @@ async function main() {
   results.push(await withPage((page) => checkMeasure(page, "on resize")));
   results.push(await withPage((page) => checkLifecycle(page, "body attribute")));
   results.push(await withPage((page) => checkLifecycle(page, "window property")));
+  const DARK = "rgb(18, 28, 41)";
+  const LIGHT = "rgb(255, 255, 255)";
+  results.push(await withPage((page) => checkTheme(page, "dark", "", DARK)));
+  results.push(await withPage((page) => checkTheme(page, "light", "", LIGHT)));
+  results.push(await withPage((page) => checkTheme(page, "dark", ' data-theme="light"', DARK)));
+  results.push(await withPage((page) => checkTheme(page, "dark", ' data-theme="corporate"', "rgb(255, 238, 221)")));
   const dir = path.join(ROOT, "examples");
   for (const file of (await readdir(dir)).filter((f) => f.endsWith(".html")).sort()) {
     const html = await readFile(path.join(dir, file), "utf8");

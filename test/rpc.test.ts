@@ -7,7 +7,7 @@ describe("readViewFileRpc", () => {
   });
 
   it("validates both outcomes", () => {
-    expect(readViewFileRpc.output.parse({ ok: true, path: "/a.html", html: "<p/>" }).ok).toBe(true);
+    expect(readViewFileRpc.output.parse({ ok: true, path: "/a.html", html: "<p/>", version: "1-4", next: null }).ok).toBe(true);
     expect(() => readViewFileRpc.output.parse({ ok: false, reason: "nope", message: "x" })).toThrow();
   });
 });

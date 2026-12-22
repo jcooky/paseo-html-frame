@@ -12,18 +12,18 @@ import {
   fileDataSchema,
   pendingDataSchema,
   textDataSchema,
+  viewToItem,
 } from "./shared/timeline";
 
 export default function contribute(client: PluginClientContext) {
   const cleanups = [
-    // `show_html` tool calls become the page they carry.
+    // `show_html` and `show_widget` calls become the page they carry, or the file they name.
     client.addTimelineTransformer({
       id: "show-html",
       query: { itemType: "tool_call" },
       transform({ item }) {
-        const data = readShowHtmlCall(item);
-        if (!data) return undefined;
-        return { items: [{ type: "plugin", kind: RENDERER_KIND, version: RENDERER_VERSION, data }] };
+        const view = readShowHtmlCall(item);
+        return view ? { items: [viewToItem(view)] } : undefined;
       },
     }),
     // Replies with `html-frame` blocks or Codex `visualize` references are split around them.

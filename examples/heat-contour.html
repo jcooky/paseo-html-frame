@@ -41,7 +41,8 @@
   plate.selectAll("path").data(bands).join("path")
     .attr("d", d3.geoPath(toScreen))
     .attr("fill", (d) => color(d.value))
-    .attr("stroke", "rgba(0,0,0,0.25)")
+    .attr("stroke", "var(--paseo-bg)")
+    .attr("stroke-opacity", 0.35)
     .attr("stroke-width", 0.6);
 
   const x = d3.scaleLinear([0, a], [m.l, m.l + pw]);

@@ -3,6 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import * as ui from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "react-native";
+import { loadViewFile } from "../shared/load-view-file";
 import { readViewFileRpc } from "../shared/rpc";
 import type { HtmlFrameData } from "../shared/show-html";
 import type { FileData, TextData } from "../shared/timeline";
@@ -16,13 +17,16 @@ export function HtmlView({ agentId, item, theme }: PluginTimelineItemProps<HtmlF
   return <FrameCard agentId={agentId} theme={theme} html={html} title={title} height={height} />;
 }
 
-/** A Codex `visualize` reference: the daemon reads the file, confined to the agent's directory. */
+/**
+ * A file named by a tool call or a Codex `visualize` reference: the daemon reads it, confined to the
+ * agent's directory.
+ */
 export function FileView({ agentId, item, theme }: PluginTimelineItemProps<FileData>) {
-  const { path, title } = item.data;
+  const { path, title, height, call } = item.data;
   const readFile = useRpc(readViewFileRpc);
   const query = useQuery({
-    queryKey: ["paseo-html-frame", "file", agentId, path],
-    queryFn: () => readFile({ agentId, path }),
+    queryKey: ["paseo-html-frame", "file", agentId, path, call ?? null],
+    queryFn: () => loadViewFile(readFile, agentId, path),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
@@ -44,7 +48,7 @@ export function FileView({ agentId, item, theme }: PluginTimelineItemProps<FileD
       </Card>
     );
   }
-  return <FrameCard agentId={agentId} theme={theme} html={result.html} title={caption} />;
+  return <FrameCard agentId={agentId} theme={theme} html={result.html} title={caption} height={height} />;
 }
 
 /** Reply text around the blocks, drawn as Paseo draws replies. */
